@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Invoice Jasa Raharja - PT Pos Indonesia (Persero)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome untuk Ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter & Times New Roman fallback untuk dokumen resmi -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+
+        /* Styling khusus dokumen cetak agar persis dengan gambar (Times New Roman / Serif resmi) */
+        .doc-font {
+            font-family: 'Times New Roman', Times, serif;
+            color: #000000;
+        }
+
+        .sans-official {
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        /* Ukuran Kertas A4 */
+        .a4-page {
+            width: 210mm;
+            min-height: 297mm;
+            background: white;
+            margin: 0 auto 24px auto;
+            padding: 14mm 18mm 14mm 18mm;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-sizing: border-box;
+        }
+
+        /* Tabel Lampiran persis seperti gambar */
+        .table-lampiran {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 11px;
+        }
+        .table-lampiran th, .table-lampiran td {
+            border: 1.5px solid #000000;
+            padding: 5px 6px;
+        }
+        .table-lampiran th {
+            font-weight: bold;
+            text-align: center;
+            background-color: #ffffff;
+        }
+
+        .signature-mark {
+            position: absolute;
+            object-fit: contain;
+            z-index: 0;
+        }
+
+        .signature-copy {
+            position: relative;
+            z-index: 1;
+        }
+
+        .signature-cap {
+            left: -18mm;
+            top: -6mm;
+            width: 41mm;
+        }
+
+        .signature-ttd {
+            left: 5mm;
+            top: -10mm;
+            width: 52mm;
+        }
+
+        /* Pengaturan Print / Cetak PDF */
+        @media print {
+            body {
+                background: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #preview-container {
+                padding: 0 !important;
+                margin: 0 !important;
+                width: 100% !important;
+            }
+            .a4-page {
+                box-shadow: none !important;
+                margin: 0 !important;
+                width: 210mm !important;
+                height: 297mm !important;
+                page-break-after: always;
+                print-color-adjust: exact;
+                -webkit-print-color-adjust: exact;
+            }
+            .a4-page:last-child {
+                page-break-after: auto;
+            }
+            @page {
+                size: A4 portrait;
+                margin: 0;
+            }
+        }
+
+        /* Responsive scaling untuk layar kecil */
+        @media screen and (max-width: 1024px) {
+            .preview-wrapper {
+                overflow-x: auto;
+                padding-bottom: 20px;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- Toast Notification (Pengganti alert) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 no-print">
+        <div class="bg-slate-900 text-white px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-3 border border-slate-700">
+            <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+            <div>
+                <p id="toast-title" class="font-semibold text-sm">Berhasil</p>
+                <p id="toast-message" class="text-xs text-slate-300">Data telah diperbarui.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Riwayat / Database Invoice -->
+    <div id="history-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 bg-[#1e2959] text-white flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <i class="fa-solid fa-database text-orange-400 text-xl"></i>
+                    <div>
+                        <h3 class="font-bold text-lg">Database Arsip Invoice Jasa Raharja</h3>
+                        <p class="text-xs text-blue-200">Klik "Muat" untuk membuka & mengedit kembali invoice</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="fetchInvoices()" class="bg-white/15 hover:bg-white/25 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition">
+                        <i class="fa-solid fa-arrows-rotate"></i> Refresh Data
+                    </button>
+                    <button onclick="toggleModal('history-modal')" class="text-white/80 hover:text-white p-2 rounded-lg">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="p-6 overflow-y-auto flex-1">
+                <div id="history-loading" class="hidden text-center py-10">
+                    <i class="fa-solid fa-circle-notch fa-spin text-3xl text-[#1e2959] mb-2"></i>
+                    <p class="text-sm text-slate-600">Mengambil data dari Google Sheets...</p>
+                </div>
+                <div id="history-list" class="space-y-3">
+                    <!-- Diisi via JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Navbar (Hidden saat print) -->
+    <header class="bg-[#1e2959] text-white shadow-lg sticky top-0 z-40 no-print">
+        <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-white p-2 rounded-lg flex items-center shadow-sm">
+                    <img src="posind-logo.png" alt="POS IND Logistik Indonesia" class="w-12 h-auto block">
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg leading-tight">Generator Invoice PT Jasa Raharja</h1>
+                    <p class="text-[11px] text-blue-200">Kantor Pos Ende 86300 • Terintegrasi Google Sheets</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openHistoryModal()" class="bg-white/15 hover:bg-white/25 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition flex items-center gap-2">
+                    <i class="fa-solid fa-folder-open"></i>
+                    Arsip Data (<span id="saved-count">0</span>)
+                </button>
+                <button onclick="saveToDatabase()" id="btn-save" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition flex items-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    Simpan ke Sheet
+                </button>
+                <button onclick="window.print()" class="bg-[#f24e29] hover:bg-[#d93d1a] text-white text-xs font-bold px-4 py-2 rounded-xl transition flex items-center gap-2 shadow-md">
+                    <i class="fa-solid fa-print"></i>
+                    Cetak / PDF (2 Hal)
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace: Split Panel (Kiri: Form Input, Kanan: Live Preview Dokumen A4) -->
+    <main class="max-w-[1600px] mx-auto p-4 lg:p-6 grid grid-cols-1 xl:grid-cols-12 gap-6">
+        
+        <!-- PANEL KIRI: FORM INPUT DATA (No-Print) -->
+        <div class="xl:col-span-5 space-y-5 no-print">
+            
+            <!-- Card 1: Informasi Surat Pengantar -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-slate-50 px-5 py-3.5 border-b border-slate-200 flex justify-between items-center">
+                    <h2 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-envelope-open-text text-[#f24e29]"></i>
+                        1. Detail Surat Pengantar (Halaman 1)
+                    </h2>
+                    <button onclick="resetDefaultData()" class="text-xs text-slate-500 hover:text-[#f24e29] font-medium">
+                        <i class="fa-solid fa-rotate-left"></i> Reset Contoh
+                    </button>
+                </div>
+                <div class="p-5 space-y-4 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Nomor Surat</label>
+                            <input type="text" id="in-nomor" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Tempat & Tanggal Surat</label>
+                            <input type="text" id="in-tanggal" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Lampiran</label>
+                            <input type="text" id="in-lampiran" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Batas Tanggal Pembayaran</label>
+                            <input type="text" id="in-batas-bayar" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Bulan Pemakaian (Hal 1)</label>
+                            <input type="text" id="in-bulan-pakai" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Bulan Transaksi (Judul Hal 2)</label>
+                            <input type="text" id="in-bulan-transaksi" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Tujuan Kepada</label>
+                        <textarea id="in-kepada" rows="2" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none"></textarea>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">No. Rekening BRI Pos</label>
+                            <input type="text" id="in-norek-bri" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">No. HP / WA PIC</label>
+                            <input type="text" id="in-hp-pic" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Jabatan TTD</label>
+                            <input type="text" id="in-jabatan" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Nama Penandatangan</label>
+                            <input type="text" id="in-nama-pic" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Nippos</label>
+                            <input type="text" id="in-nippos" oninput="updatePreview()" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1e2959] focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-x-6 gap-y-2 pt-3 border-t border-slate-100">
+                        <label class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="in-tampilkan-cap" onchange="updatePreview()" class="h-4 w-4 rounded border-slate-300 text-[#1e2959] focus:ring-[#1e2959]">
+                            Tampilkan cap
+                        </label>
+                        <label class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="in-tampilkan-ttd" onchange="updatePreview()" class="h-4 w-4 rounded border-slate-300 text-[#1e2959] focus:ring-[#1e2959]">
+                            Tampilkan tanda tangan
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 2: Rincian Tagihan POSTEL (Telepon/Speedy) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-slate-50 px-5 py-3.5 border-b border-slate-200 flex justify-between items-center">
+                    <h2 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-phone text-blue-600"></i>
+                        2. Rincian Tagihan POSTEL (Telp/Speedy)
+                    </h2>
+                    <button onclick="addRow('postel')" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                        <i class="fa-solid fa-plus"></i> Tambah Baris
+                    </button>
+                </div>
+                <div class="p-4 space-y-3" id="postel-inputs">
+                    <!-- Dinamis diisi JS -->
+                </div>
+            </div>
+
+            <!-- Card 3: Rincian Tagihan LISTRIK (PLN) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-slate-50 px-5 py-3.5 border-b border-slate-200 flex justify-between items-center">
+                    <h2 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-bolt text-amber-500"></i>
+                        3. Rincian Tagihan LISTRIK (PLN)
+                    </h2>
+                    <button onclick="addRow('listrik')" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                        <i class="fa-solid fa-plus"></i> Tambah Baris
+                    </button>
+                </div>
+                <div class="p-4 space-y-3" id="listrik-inputs">
+                    <!-- Dinamis diisi JS -->
+                </div>
+            </div>
+
+            <!-- Ringkasan Total Otomatis -->
+            <div class="bg-[#1e2959] text-white rounded-2xl p-5 shadow-md">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-xs text-blue-200 uppercase tracking-wider font-semibold">Total Keseluruhan (Otomatis)</span>
+                    <span class="bg-yellow-400 text-slate-900 text-xs font-bold px-2.5 py-0.5 rounded-full">Sinkron Hal 1 & 2</span>
+                </div>
+                <div class="text-2xl font-extrabold text-yellow-300" id="summary-total">Rp. 3.079.825</div>
+                <div class="text-xs text-blue-100 italic mt-1" id="summary-terbilang">(Tiga Juta Tujuh Puluh Sembilan Ribu Delapan Ratus Dua Puluh Lima Rupiah)</div>
+            </div>
+
+        </div>
+
+        <!-- PANEL KANAN: LIVE PREVIEW DOKUMEN A4 (2 HALAMAN) -->
+        <div class="xl:col-span-7 preview-wrapper" id="preview-container">
+            
+            <!-- ================= HALAMAN 1: SURAT PENGANTAR INVOICE ================= -->
+            <div class="a4-page doc-font" id="page-1">
+                <div>
+                    <!-- Header Kop Logo POS IND & Aksen Oranye Kanan Atas -->
+                    <div class="flex justify-between items-start relative mb-6">
+                        <!-- Logo POS IND -->
+                        <img src="posind-logo.png" alt="POS IND Logistik Indonesia" class="w-[18mm] h-[18mm] object-contain block">
+
+                        <!-- Aksen Seperempat Lingkaran Oranye di Pojok Kanan Atas -->
+                        <img src="accent.png" alt="" aria-hidden="true" class="w-[13mm] h-[13mm] object-contain">
+                    </div>
+
+                    <!-- Tanggal Surat -->
+                    <div class="text-right text-[13.5px] mb-5" id="out-tanggal">
+                        Ende, 05 November 2026
+                    </div>
+
+                    <!-- Blok Nomor, Lampiran, Perihal & Kepada -->
+                    <div class="grid grid-cols-12 gap-2 text-[13.5px] leading-[1.45] mb-10">
+                        <!-- Kiri -->
+                        <div class="col-span-7">
+                            <table class="w-full border-collapse">
+                                <tr>
+                                    <td class="w-[82px] align-top">Nomor</td>
+                                    <td class="w-[14px] align-top">:</td>
+                                    <td class="align-top" id="out-nomor">405/Jaskug/Ende/1126</td>
+                                </tr>
+                                <tr>
+                                    <td class="align-top">Lampiran</td>
+                                    <td class="align-top">:</td>
+                                    <td class="align-top" id="out-lampiran">1 (Satu) Lbr</td>
+                                </tr>
+                                <tr>
+                                    <td class="align-top">Perihal</td>
+                                    <td class="align-top">:</td>
+                                    <td class="align-top">
+                                        Tagihan Rekening PLN, Telp/Speedy<br>
+                                        PT JASA RAHARJA Kabupaten Ende<br>
+                                        Untuk Pemakaian Bulan <span id="out-bulan-pakai-1">Oktober 2026</span>
+                                    </td>
+                                </tr>
+                            </table>
+                        </div>
+
+                        <!-- Kanan (Kepada) -->
+                        <div class="col-span-5 pl-6">
+                            <p>Kepada,</p>
+                            <div id="out-kepada" class="whitespace-pre-line">Yth. Pimpinan PT. JASA Raharja
+Kab. Ende
+Di Tempat</div>
+                        </div>
+                    </div>
+
+                    <!-- Isi Surat Poin 1, 2, 3 -->
+                    <div class="text-[13.5px] leading-[1.65] text-justify pr-2">
+                        <ol class="list-decimal pl-6 space-y-2.5">
+                            <li class="pl-2">
+                                Berikut kami lampirkan daftar tagihan rekening Telepon dan Listrik PT JASA RAHARJA (PERSERO) Kab. Ende untuk pembayaran pemakaian bulan <span id="out-bulan-pakai-2">Oktober 2026</span> (Silahkan melakukan <b>cross check</b> kembali, dan apabila didapati data tambahan mohon konfirmasi pada kesempatan pertama melalui sarana tercepat <b>whatsapp</b> atau telepon.
+                            </li>
+                            <li class="pl-2">
+                                Mohon kiranya dana ditagihan sebesar <b id="out-total-rp">Rp. 3.079.825</b> (<span id="out-terbilang">Tiga Juta Tujuh Puluh Sembilan Ribu Delapan Ratus Dua Puluh Lima Rupiah</span>) tersebut dapat kami terima paling lambat tanggal <span id="out-batas-bayar">15 November 2026</span> di rekening Kantor Pos Ende dengan No Rek. BRI nomor : <b id="out-norek-bri">0024-01-001238-30-3 (BRI) A.n POS INDONESIA</b>
+                            </li>
+                            <li class="pl-2">
+                                Informasi lebih lanjut silahkan menghubungi PIC Penjualan <span id="out-nama-pic-inline">Edison Leonard</span> (<span id="out-hp-pic">081339221840</span>). Demikian surat ini kami sampaikan, atas perhatian dan kerjasama yang diberikan kami ucapkan terima kasih.
+                            </li>
+                        </ol>
+                    </div>
+
+                    <!-- Tanda Tangan -->
+                    <div class="mt-14 flex justify-end pr-8">
+                        <div class="text-center text-[13.5px] leading-[1.35] w-[220px]">
+                            <p id="out-jabatan-1" class="signature-copy">Spv. Penjualan Jaskug</p>
+                            <div class="h-[68px] relative">
+                                <img src="posind_cap.png" alt="Cap Pos Indonesia" id="out-cap-1" class="signature-mark signature-cap hidden">
+                                <img src="edison-ttd.png" alt="Tanda tangan Edison Leonard" id="out-ttd-1" class="signature-mark signature-ttd hidden">
+                            </div>
+                            <p id="out-nama-pic-1" class="signature-copy">Edison Leonard</p>
+                            <p class="signature-copy">Nippos: <span id="out-nippos-1">984413376</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer Kop Bawah POS INDONESIA -->
+                <div class="-mx-[18mm] -mb-[14mm] sans-official">
+                    <!-- Garis Hitam & Strip Miring -->
+                    <img src="foother-logo.png" alt="" aria-hidden="true" class="w-full h-auto block">
+                    <!-- Alamat Kantor Pos -->
+                    <div class="px-[18mm] pt-2 pb-0 text-[#1a1a1a] leading-[1.25]">
+                        <p class="text-[11px] font-bold">PT POS INDONESIA (PERSERO)</p>
+                        <p class="text-[9.5px] font-bold">KANTOR POS ENDE 86300</p>
+                        <p class="text-[8.5px]">Jl. Basuki Rahmat No. 15 86318</p>
+                        <p class="text-[8.5px]">http://www.posindonesia.co.id</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= HALAMAN 2: LAMPIRAN RINCIAN REKENING ================= -->
+            <div class="a4-page doc-font" id="page-2">
+                <div>
+                    <!-- Header Kop Logo POS IND & Aksen Oranye Kanan Atas -->
+                    <div class="flex justify-between items-start relative mb-8">
+                        <img src="posind-logo.png" alt="POS IND Logistik Indonesia" class="w-[18mm] h-[18mm] object-contain block">
+                        <img src="accent.png" alt="" aria-hidden="true" class="w-[13mm] h-[13mm] object-contain">
+                    </div>
+
+                    <!-- Judul Tabel Lampiran -->
+                    <div class="text-center sans-official font-bold text-[12px] leading-[1.8] mb-5">
+                        <p>REKENING LISTRIK DAN TELEPON PT JASA RAHARJA CABANG ENDE</p>
+                        <p>PEMBAYARAN TRANSAKSI BULAN <span id="out-bulan-transaksi">NOVEMBER 2026</span></p>
+                    </div>
+
+                    <!-- Tabel Lampiran Rekening -->
+                    <table class="table-lampiran">
+                        <thead>
+                            <tr>
+                                <th class="w-[36px]">NO</th>
+                                <th class="w-[165px]">NAMA</th>
+                                <th class="w-[125px]">NOMOR REKENING</th>
+                                <th class="w-[82px]">TAGIHAN</th>
+                                <th class="w-[82px]">BEA ADMIN</th>
+                                <th class="w-[88px]">BSU TOTAL</th>
+                                <th>KETERANGAN</th>
+                            </tr>
+                        </thead>
+                        <tbody id="out-table-body">
+                            <!-- Diisi otomatis via JavaScript -->
+                        </tbody>
+                    </table>
+
+                    <!-- Tanda Tangan Halaman 2 -->
+                    <div class="mt-16 flex justify-end pr-8">
+                        <div class="text-center text-[13.5px] leading-[1.35] w-[220px]">
+                            <p id="out-jabatan-2" class="signature-copy">Spv. Penjualan Jaskug</p>
+                            <div class="h-[68px] relative">
+                                <img src="posind_cap.png" alt="Cap Pos Indonesia" id="out-cap-2" class="signature-mark signature-cap hidden">
+                                <img src="edison-ttd.png" alt="Tanda tangan Edison Leonard" id="out-ttd-2" class="signature-mark signature-ttd hidden">
+                            </div>
+                            <p id="out-nama-pic-2" class="signature-copy">Edison Leonard</p>
+                            <p class="signature-copy">Nippos: <span id="out-nippos-2">984413376</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer Kop Bawah POS INDONESIA -->
+                <div class="-mx-[18mm] -mb-[14mm] sans-official">
+                    <img src="foother-logo.png" alt="" aria-hidden="true" class="w-full h-auto block">
+                    <div class="px-[18mm] pt-2 pb-0 text-[#1a1a1a] leading-[1.25]">
+                        <p class="text-[11px] font-bold">PT POS INDONESIA (PERSERO)</p>
+                        <p class="text-[9.5px] font-bold">KANTOR POS ENDE 86300</p>
+                        <p class="text-[8.5px]">Jl. Basuki Rahmat No. 15 86318</p>
+                        <p class="text-[8.5px]">http://www.posindonesia.co.id</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // =========================================================================
+        // 1. STATE & DATA DEFAULT (PERSIS SEPERTI PADA GAMBAR)
+        // =========================================================================
+        const DEFAULT_DATA = {
+            id: 'INV-' + Date.now(),
+            nomorSurat: '405/Jaskug/Ende/1126',
+            tanggalSurat: 'Ende, 05 November 2026',
+            lampiran: '1 (Satu) Lbr',
+            bulanPemakaian: 'Oktober 2026',
+            bulanTransaksi: 'NOVEMBER 2026',
+            batasBayar: '15 November 2026',
+            kepada: 'Yth. Pimpinan PT. JASA Raharja\nKab. Ende\nDi Tempat',
+            norekBri: '0024-01-001238-30-3 (BRI) A.n POS INDONESIA',
+            jabatan: 'Spv. Penjualan Jaskug',
+            namaPic: 'Edison Leonard',
+            nippos: '984413376',
+            hpPic: '081339221840',
+            tampilkanCap: false,
+            tampilkanTtd: false,
+            postel: [
+                { nama: 'PT JASA RAHARJA ENDE', norek: '172506204834', tagihan: 0, admin: 0, ket: '' },
+                { nama: 'PT JASA RAHARJA', norek: '038121443', tagihan: 63825, admin: 2500, ket: '' }
+            ],
+            listrik: [
+                { nama: 'KTR JASA RAHARJA', norek: '32900318844', tagihan: 3000000, admin: 13500, ket: '' }
+            ]
+        };
+
+        let currentData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+        let savedInvoices = [];
+
+        // =========================================================================
+        // 2. FUNGSI TERBILANG OTOMATIS (BAHASA INDONESIA)
+        // =========================================================================
+        function terbilang(angka) {
+            angka = Math.floor(Math.abs(angka));
+            if (angka === 0) return "Nol Rupiah";
+
+            const bilangan = [
+                "", "Satu", "Dua", "Tiga", "Empat", "Lima",
+                "Enam", "Tujuh", "Delapan", "Sembilan", "Sepuluh", "Sebelas"
+            ];
+
+            function konversi(n) {
+                if (n < 12) return bilangan[n];
+                if (n < 20) return konversi(n - 10) + " Belas";
+                if (n < 100) return konversi(Math.floor(n / 10)) + " Puluh" + (n % 10 !== 0 ? " " + konversi(n % 10) : "");
+                if (n < 200) return "Seratus" + (n - 100 !== 0 ? " " + konversi(n - 100) : "");
+                if (n < 1000) return konversi(Math.floor(n / 100)) + " Ratus" + (n % 100 !== 0 ? " " + konversi(n % 100) : "");
+                if (n < 2000) return "Seribu" + (n - 1000 !== 0 ? " " + konversi(n - 1000) : "");
+                if (n < 1000000) return konversi(Math.floor(n / 1000)) + " Ribu" + (n % 1000 !== 0 ? " " + konversi(n % 1000) : "");
+                if (n < 1000000000) return konversi(Math.floor(n / 1000000)) + " Juta" + (n % 1000000 !== 0 ? " " + konversi(n % 1000000) : "");
+                if (n < 1000000000000) return konversi(Math.floor(n / 1000000000)) + " Miliar" + (n % 1000000000 !== 0 ? " " + konversi(n % 1000000000) : "");
+                return "";
+            }
+
+            return konversi(angka).trim() + " Rupiah";
+        }
+
+        // Format Angka Koma (seperti di tabel: 63,825 dan 3,000,000)
+        function formatComma(num) {
+            if (!num || num === 0) return '-';
+            return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        }
+
+        // Format Angka Titik (seperti di surat: Rp. 3.079.825)
+        function formatDot(num) {
+            if (!num || num === 0) return '0';
+            return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        }
+
+        // =========================================================================
+        // 3. RENDER FORM INPUT & SINKRONISASI LIVE PREVIEW
+        // =========================================================================
+        function loadFormValues() {
+            document.getElementById('in-nomor').value = currentData.nomorSurat;
+            document.getElementById('in-tanggal').value = currentData.tanggalSurat;
+            document.getElementById('in-lampiran').value = currentData.lampiran;
+            document.getElementById('in-bulan-pakai').value = currentData.bulanPemakaian;
+            document.getElementById('in-bulan-transaksi').value = currentData.bulanTransaksi;
+            document.getElementById('in-batas-bayar').value = currentData.batasBayar;
+            document.getElementById('in-kepada').value = currentData.kepada;
+            document.getElementById('in-norek-bri').value = currentData.norekBri;
+            document.getElementById('in-jabatan').value = currentData.jabatan;
+            document.getElementById('in-nama-pic').value = currentData.namaPic;
+            document.getElementById('in-nippos').value = currentData.nippos;
+            document.getElementById('in-hp-pic').value = currentData.hpPic;
+            document.getElementById('in-tampilkan-cap').checked = Boolean(currentData.tampilkanCap);
+            document.getElementById('in-tampilkan-ttd').checked = Boolean(currentData.tampilkanTtd);
+
+            renderItemInputs('postel');
+            renderItemInputs('listrik');
+            updatePreview();
+        }
+
+        function renderItemInputs(type) {
+            const container = document.getElementById(`${type}-inputs`);
+            const items = currentData[type];
+            container.innerHTML = '';
+
+            items.forEach((item, index) => {
+                const rowHtml = `
+                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 relative">
+                        <div class="flex justify-between items-center">
+                            <span class="text-[11px] font-bold text-slate-500 uppercase">Item #${index + 1}</span>
+                            ${items.length > 1 ? `
+                                <button onclick="removeRow('${type}', ${index})" class="text-red-500 hover:text-red-700 text-xs font-medium">
+                                    <i class="fa-solid fa-trash-can"></i> Hapus
+                                </button>
+                            ` : ''}
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                            <div>
+                                <label class="block text-[11px] text-slate-600 mb-0.5">Nama Pelanggan</label>
+                                <input type="text" value="${item.nama}" oninput="updateItem('${type}', ${index}, 'nama', this.value)" 
+                                    class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-600 mb-0.5">Nomor Rekening / ID Pel</label>
+                                <input type="text" value="${item.norek}" oninput="updateItem('${type}', ${index}, 'norek', this.value)" 
+                                    class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-mono focus:outline-none focus:border-blue-500">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-xs">
+                            <div>
+                                <label class="block text-[11px] text-slate-600 mb-0.5">Tagihan (Rp)</label>
+                                <input type="number" value="${item.tagihan}" oninput="updateItem('${type}', ${index}, 'tagihan', Number(this.value))" 
+                                    class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-600 mb-0.5">Bea Admin (Rp)</label>
+                                <input type="number" value="${item.admin}" oninput="updateItem('${type}', ${index}, 'admin', Number(this.value))" 
+                                    class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-600 mb-0.5">Keterangan</label>
+                                <input type="text" value="${item.ket}" placeholder="-" oninput="updateItem('${type}', ${index}, 'ket', this.value)" 
+                                    class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.insertAdjacentHTML('beforeend', rowHtml);
+            });
+        }
+
+        function addRow(type) {
+            currentData[type].push({
+                nama: type === 'postel' ? 'PT JASA RAHARJA' : 'KTR JASA RAHARJA',
+                norek: '',
+                tagihan: 0,
+                admin: 0,
+                ket: ''
+            });
+            renderItemInputs(type);
+            updatePreview();
+        }
+
+        function removeRow(type, index) {
+            currentData[type].splice(index, 1);
+            renderItemInputs(type);
+            updatePreview();
+        }
+
+        function updateItem(type, index, field, value) {
+            currentData[type][index][field] = value;
+            updatePreview();
+        }
+
+        function updatePreview() {
+            // Ambil nilai dari form
+            currentData.nomorSurat = document.getElementById('in-nomor').value;
+            currentData.tanggalSurat = document.getElementById('in-tanggal').value;
+            currentData.lampiran = document.getElementById('in-lampiran').value;
+            currentData.bulanPemakaian = document.getElementById('in-bulan-pakai').value;
+            currentData.bulanTransaksi = document.getElementById('in-bulan-transaksi').value;
+            currentData.batasBayar = document.getElementById('in-batas-bayar').value;
+            currentData.kepada = document.getElementById('in-kepada').value;
+            currentData.norekBri = document.getElementById('in-norek-bri').value;
+            currentData.jabatan = document.getElementById('in-jabatan').value;
+            currentData.namaPic = document.getElementById('in-nama-pic').value;
+            currentData.nippos = document.getElementById('in-nippos').value;
+            currentData.hpPic = document.getElementById('in-hp-pic').value;
+            currentData.tampilkanCap = document.getElementById('in-tampilkan-cap').checked;
+            currentData.tampilkanTtd = document.getElementById('in-tampilkan-ttd').checked;
+
+            // Hitung Subtotal Postel
+            let postelTagihan = 0, postelAdmin = 0;
+            currentData.postel.forEach(item => {
+                postelTagihan += Number(item.tagihan || 0);
+                postelAdmin += Number(item.admin || 0);
+            });
+            const postelBsu = postelTagihan + postelAdmin;
+
+            // Hitung Subtotal Listrik
+            let listrikTagihan = 0, listrikAdmin = 0;
+            currentData.listrik.forEach(item => {
+                listrikTagihan += Number(item.tagihan || 0);
+                listrikAdmin += Number(item.admin || 0);
+            });
+            const listrikBsu = listrikTagihan + listrikAdmin;
+
+            // Grand Total
+            const grandTotal = postelBsu + listrikBsu;
+            currentData.grandTotal = grandTotal;
+            const teksTerbilang = terbilang(grandTotal);
+
+            // Update Halaman 1
+            document.getElementById('out-tanggal').textContent = currentData.tanggalSurat;
+            document.getElementById('out-nomor').textContent = currentData.nomorSurat;
+            document.getElementById('out-lampiran').textContent = currentData.lampiran;
+            document.getElementById('out-bulan-pakai-1').textContent = currentData.bulanPemakaian;
+            document.getElementById('out-bulan-pakai-2').textContent = currentData.bulanPemakaian;
+            document.getElementById('out-kepada').textContent = currentData.kepada;
+            document.getElementById('out-total-rp').textContent = `Rp. ${formatDot(grandTotal)}`;
+            document.getElementById('out-terbilang').textContent = teksTerbilang;
+            document.getElementById('out-batas-bayar').textContent = currentData.batasBayar;
+            document.getElementById('out-norek-bri').textContent = currentData.norekBri;
+            document.getElementById('out-nama-pic-inline').textContent = currentData.namaPic;
+            document.getElementById('out-hp-pic').textContent = currentData.hpPic;
+
+            // Update TTD Hal 1 & 2
+            document.getElementById('out-jabatan-1').textContent = currentData.jabatan;
+            document.getElementById('out-nama-pic-1').textContent = currentData.namaPic;
+            document.getElementById('out-nippos-1').textContent = currentData.nippos;
+
+            document.getElementById('out-jabatan-2').textContent = currentData.jabatan;
+            document.getElementById('out-nama-pic-2').textContent = currentData.namaPic;
+            document.getElementById('out-nippos-2').textContent = currentData.nippos;
+
+            [1, 2].forEach(page => {
+                document.getElementById(`out-cap-${page}`).classList.toggle('hidden', !currentData.tampilkanCap);
+                document.getElementById(`out-ttd-${page}`).classList.toggle('hidden', !currentData.tampilkanTtd);
+            });
+
+            // Update Summary Card di Panel Kiri
+            document.getElementById('summary-total').textContent = `Rp. ${formatDot(grandTotal)}`;
+            document.getElementById('summary-terbilang').textContent = `(${teksTerbilang})`;
+
+            // Update Judul Halaman 2
+            document.getElementById('out-bulan-transaksi').textContent = currentData.bulanTransaksi;
+
+            // Render Tabel Lampiran Halaman 2 (Dengan Rowspan BSU Total persis seperti gambar)
+            const tbody = document.getElementById('out-table-body');
+            let html = '';
+
+            // --- BAGIAN POSTEL ---
+            const postelSpan = currentData.postel.length + 1; // +1 untuk baris JUMLAH TAGIHAN POSTEL
+            currentData.postel.forEach((item, idx) => {
+                html += `<tr>
+                    <td class="text-center">${idx + 1}</td>
+                    <td>${item.nama}</td>
+                    <td>${item.norek}</td>
+                    <td class="text-right">${formatComma(item.tagihan)}</td>
+                    <td class="text-right">${formatComma(item.admin)}</td>
+                    ${idx === 0 ? `<td rowspan="${postelSpan}" class="text-right font-bold align-middle">${formatComma(postelBsu)}</td>` : ''}
+                    ${idx === 0 ? `<td rowspan="${postelSpan}" class="align-middle text-center">${item.ket || ''}</td>` : ''}
+                </tr>`;
+            });
+            // Baris Subtotal Postel
+            html += `<tr class="font-bold">
+                <td colspan="3" class="text-center">JUMLAH TAGIHAN POSTEL</td>
+                <td class="text-right">${formatComma(postelTagihan)}</td>
+                <td class="text-right">${formatComma(postelAdmin)}</td>
+            </tr>`;
+
+            // --- BAGIAN LISTRIK ---
+            const listrikSpan = currentData.listrik.length + 1; // +1 untuk baris JUMLAH TAGIHAN LISTRIK
+            currentData.listrik.forEach((item, idx) => {
+                html += `<tr>
+                    <td class="text-center">${idx + 1}</td>
+                    <td>${item.nama}</td>
+                    <td>${item.norek}</td>
+                    <td class="text-right">${formatComma(item.tagihan)}</td>
+                    <td class="text-right">${formatComma(item.admin)}</td>
+                    ${idx === 0 ? `<td rowspan="${listrikSpan}" class="text-right font-bold align-middle">${formatComma(listrikBsu)}</td>` : ''}
+                    ${idx === 0 ? `<td rowspan="${listrikSpan}" class="align-middle text-center">${item.ket || ''}</td>` : ''}
+                </tr>`;
+            });
+            // Baris Subtotal Listrik
+            html += `<tr class="font-bold">
+                <td colspan="3" class="text-center">JUMLAH TAGIHAN LISTRIK</td>
+                <td class="text-right">${formatComma(listrikTagihan)}</td>
+                <td class="text-right">${formatComma(listrikAdmin)}</td>
+            </tr>`;
+
+            // --- BARIS JUMLAH TOTAL (KUNING TERANG PERSIS GAMBAR) ---
+            html += `<tr class="font-bold" style="background-color: #ffff00;">
+                <td colspan="5" class="text-center">JUMLAH TOTAL</td>
+                <td class="text-right">${formatComma(grandTotal)}</td>
+                <td></td>
+            </tr>`;
+
+            tbody.innerHTML = html;
+        }
+
+        function resetDefaultData() {
+            currentData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            currentData.id = 'INV-' + Date.now();
+            loadFormValues();
+            showToast('Data Direset', 'Form dikembalikan ke contoh awal.', 'info');
+        }
+
+        // =========================================================================
+        // 4. INTEGRASI DATABASE GOOGLE SHEETS & LOCAL STORAGE FALLBACK
+        // =========================================================================
+        const GSHEET_DEPLOY_URL = 'https://script.google.com/macros/s/AKfycbzJW9ZRgH-QeOz3SHpnqZAxFsT0sm1tFI2Hw_FFodzzKY1JkX5b2i-Lk8Tn0ucKh5VD/exec';
+
+        function getGsheetUrl() {
+            return GSHEET_DEPLOY_URL;
+        }
+
+        async function saveToDatabase() {
+            const btn = document.getElementById('btn-save');
+            const originalHtml = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Menyimpan...';
+            btn.disabled = true;
+
+            // Pastikan ID unik jika baru
+            if (!currentData.id) currentData.id = 'INV-' + Date.now();
+            currentData.savedAt = new Date().toLocaleString('id-ID');
+
+            // Simpan ke LocalStorage sebagai backup cepat
+            let localList = JSON.parse(localStorage.getItem('posind_jr_invoices') || '[]');
+            const existingIdx = localList.findIndex(x => x.id === currentData.id);
+            if (existingIdx >= 0) {
+                localList[existingIdx] = JSON.parse(JSON.stringify(currentData));
+            } else {
+                localList.unshift(JSON.parse(JSON.stringify(currentData)));
+            }
+            localStorage.setItem('posind_jr_invoices', JSON.stringify(localList));
+
+            const gsheetUrl = getGsheetUrl();
+            if (gsheetUrl) {
+                try {
+                    await fetch(gsheetUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: 'save', data: currentData })
+                    });
+                    showToast('Tersimpan ke Google Sheet!', `Invoice ${currentData.nomorSurat} berhasil dikirim.`, 'success');
+                    // Buat ID baru agar penyimpanan berikutnya tidak menimpa kecuali diedit dari arsip
+                    currentData.id = 'INV-' + Date.now();
+                    setTimeout(fetchInvoices, 1200);
+                } catch (err) {
+                    console.error(err);
+                    showToast('Gagal Kirim ke Sheet', 'Data tersimpan di browser lokal.', 'error');
+                }
+            }
+
+            btn.innerHTML = originalHtml;
+            btn.disabled = false;
+        }
+
+        async function fetchInvoices() {
+            const gsheetUrl = getGsheetUrl();
+            const loadingEl = document.getElementById('history-loading');
+            if (loadingEl) loadingEl.classList.remove('hidden');
+
+            if (gsheetUrl) {
+                try {
+                    const res = await fetch(gsheetUrl);
+                    const json = await res.json();
+                    if (json.status === 'success' && Array.isArray(json.data)) {
+                        savedInvoices = json.data;
+                        localStorage.setItem('posind_jr_invoices', JSON.stringify(savedInvoices));
+                    }
+                } catch (err) {
+                    console.warn('Menggunakan data lokal karena gagal fetch Google Sheet:', err);
+                    savedInvoices = JSON.parse(localStorage.getItem('posind_jr_invoices') || '[]');
+                }
+            }
+
+            if (loadingEl) loadingEl.classList.add('hidden');
+            document.getElementById('saved-count').textContent = savedInvoices.length;
+            renderHistoryList();
+        }
+
+        function renderHistoryList() {
+            const listEl = document.getElementById('history-list');
+            if (!savedInvoices || savedInvoices.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-10 text-slate-400">
+                        <i class="fa-regular fa-folder-open text-4xl mb-2"></i>
+                        <p class="text-sm font-medium">Belum ada data invoice yang tersimpan.</p>
+                        <p class="text-xs">Klik tombol "Simpan ke Sheet" di bagian atas untuk menyimpan invoice ini.</p>
+                    </div>`;
+                return;
+            }
+
+            listEl.innerHTML = savedInvoices.map((inv, idx) => `
+                <div class="border border-slate-200 hover:border-blue-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60 transition">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-[#1e2959] text-sm">${inv.nomorSurat}</span>
+                            <span class="bg-blue-100 text-blue-800 text-[11px] font-semibold px-2 py-0.5 rounded-md">${inv.bulanPemakaian}</span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1">
+                            Tanggal: <b>${inv.tanggalSurat}</b> • Total: <b class="text-emerald-700">Rp. ${formatDot(inv.grandTotal || 0)}</b>
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button onclick="loadInvoiceFromHistory(${idx})" class="bg-[#1e2959] hover:bg-blue-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-pen-to-square"></i> Muat & Edit
+                        </button>
+                        <button onclick="deleteInvoice('${inv.id}', ${idx})" class="bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold px-3 py-2 rounded-lg transition">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function loadInvoiceFromHistory(index) {
+            const selected = savedInvoices[index];
+            if (!selected) return;
+            currentData = JSON.parse(JSON.stringify(selected));
+            loadFormValues();
+            toggleModal('history-modal');
+            showToast('Invoice Dimuat', `Menampilkan surat ${currentData.nomorSurat}`, 'success');
+        }
+
+        async function deleteInvoice(id, index) {
+            savedInvoices.splice(index, 1);
+            localStorage.setItem('posind_jr_invoices', JSON.stringify(savedInvoices));
+            document.getElementById('saved-count').textContent = savedInvoices.length;
+            renderHistoryList();
+
+            const gsheetUrl = getGsheetUrl();
+            if (gsheetUrl) {
+                try {
+                    await fetch(gsheetUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: 'delete', id: id })
+                    });
+                } catch (e) {}
+            }
+            showToast('Dihapus', 'Data invoice telah dihapus dari daftar.', 'info');
+        }
+
+        // =========================================================================
+        // 5. UTILITAS UI (MODAL, TOAST, COPY SCRIPT)
+        // =========================================================================
+        function toggleModal(id) {
+            const el = document.getElementById(id);
+            el.classList.toggle('hidden');
+        }
+
+        function openHistoryModal() {
+            toggleModal('history-modal');
+            fetchInvoices();
+        }
+
+        let toastTimeout;
+        function showToast(title, message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-message').textContent = message;
+
+            if (type === 'success') icon.className = 'fa-solid fa-circle-check text-emerald-400 text-lg';
+            else if (type === 'error') icon.className = 'fa-solid fa-circle-exclamation text-red-400 text-lg';
+            else icon.className = 'fa-solid fa-circle-info text-blue-400 text-lg';
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+
+        // Inisialisasi saat halaman dimuat
+        window.addEventListener('DOMContentLoaded', () => {
+            loadFormValues();
+            fetchInvoices();
+        });
+    </script>
+</body>
+</html>
